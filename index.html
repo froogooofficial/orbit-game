@@ -92,7 +92,7 @@
 </div>
 <div id="menu">
   <h1>Orbit</h1>
-  <div class="sub">hold to orbit. release to jump. don't fall.</div>
+  <div class="sub">tap to jump between planets. don't fall.</div>
   <div class="tap">tap to start</div>
 </div>
 <canvas id="c"></canvas>
@@ -130,13 +130,13 @@ const ACCENT2 = '#a78bfa';
 const BG = '#0a0a0f';
 
 // Physics
-const GRAVITY = 0.35;
-const ORBIT_SPEED = 0.045;
-const JUMP_FORCE = 9;
-const PLANET_MIN_R = 28;
-const PLANET_MAX_R = 50;
-const MIN_GAP = 120;
-const MAX_GAP = 200;
+const GRAVITY = 0.22;
+const ORBIT_SPEED = 0.04;
+const JUMP_FORCE = 10;
+const PLANET_MIN_R = 30;
+const PLANET_MAX_R = 55;
+const MIN_GAP = 100;
+const MAX_GAP = 170;
 
 // Player
 let player = { x: 0, y: 0, vx: 0, vy: 0, r: 6, orbiting: null, angle: 0, dir: 1, trail: [] };
@@ -211,26 +211,28 @@ function jump() {
   const p = player.orbiting;
   const orbitR = p.r + player.r + 4;
 
-  // Tangential velocity + outward kick
+  // Launch in the direction the player is currently moving (tangential)
   const tangentAngle = player.angle + (player.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
   const speed = ORBIT_SPEED * orbitR;
-  player.vx = Math.cos(tangentAngle) * speed * 1.3 + Math.cos(player.angle) * JUMP_FORCE * 0.4;
-  player.vy = Math.sin(tangentAngle) * speed * 1.3 + Math.sin(player.angle) * JUMP_FORCE * 0.4;
 
-  // Bias upward
-  player.vy -= JUMP_FORCE * 0.6;
+  // Strong tangential + outward component
+  player.vx = Math.cos(tangentAngle) * JUMP_FORCE * 0.8 + Math.cos(player.angle) * JUMP_FORCE * 0.5;
+  player.vy = Math.sin(tangentAngle) * JUMP_FORCE * 0.8 + Math.sin(player.angle) * JUMP_FORCE * 0.5;
+
+  // Always add some upward bias so the player can reach higher planets
+  player.vy = Math.min(player.vy, -2);
 
   player.orbiting = null;
 
   // Burst particles
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 12; i++) {
     const a = Math.random() * Math.PI * 2;
-    const spd = 1 + Math.random() * 3;
+    const spd = 2 + Math.random() * 4;
     particles.push({
       x: player.x, y: player.y,
       vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
       life: 1, decay: 0.02 + Math.random() * 0.02,
-      r: 2 + Math.random() * 2,
+      r: 2 + Math.random() * 3,
       color: Math.random() > 0.5 ? ACCENT : ACCENT2,
     });
   }
@@ -243,7 +245,7 @@ function tryCapture() {
     const dx = player.x - p.x;
     const dy = player.y - p.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
-    const captureR = p.r + player.r + 20;
+    const captureR = p.r + player.r + 30;
     if (dist < captureR) {
       player.orbiting = p;
       player.angle = Math.atan2(dy, dx);
@@ -452,17 +454,26 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
-  // Orbit indicator when holding
-  if (holding && player.orbiting && state === 'playing') {
+  // Orbit ring while orbiting (shows you're locked on)
+  if (player.orbiting && state === 'playing') {
     const p = player.orbiting;
     const orbitR = p.r + player.r + 4;
-    ctx.strokeStyle = 'rgba(124, 111, 247, 0.3)';
+    ctx.strokeStyle = 'rgba(124, 111, 247, 0.25)';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.arc(p.x + ox, p.y + oy, orbitR, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+
+    // Direction arrow: show where you'll launch
+    const tangentAngle = player.angle + (player.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+    const ax = player.x + Math.cos(tangentAngle) * 18;
+    const ay = player.y + Math.sin(tangentAngle) * 18;
+    ctx.fillStyle = 'rgba(124, 111, 247, 0.5)';
+    ctx.beginPath();
+    ctx.arc(ax + ox, ay + oy, 3, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 
@@ -472,31 +483,31 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
-// Input
-function onDown(e) {
+// Input: tap to jump. That's the whole game.
+let justStarted = false;
+
+function onTap(e) {
   e.preventDefault();
+
   if (state === 'menu' || state === 'dead') {
     menu.classList.add('hidden');
     state = 'playing';
+    justStarted = true;
     init();
+    // Don't jump on the tap that starts the game
+    setTimeout(() => { justStarted = false; }, 200);
     return;
   }
-  holding = true;
+
+  if (state === 'playing' && !justStarted) {
+    jump();
+  }
 }
 
-function onUp(e) {
-  e.preventDefault();
-  if (state !== 'playing') return;
-  holding = false;
-  jump();
-}
-
-canvas.addEventListener('touchstart', onDown, { passive: false });
-canvas.addEventListener('touchend', onUp, { passive: false });
-canvas.addEventListener('mousedown', onDown);
-canvas.addEventListener('mouseup', onUp);
-menu.addEventListener('touchstart', onDown, { passive: false });
-menu.addEventListener('click', onDown);
+canvas.addEventListener('touchstart', onTap, { passive: false });
+canvas.addEventListener('mousedown', onTap);
+menu.addEventListener('touchstart', onTap, { passive: false });
+menu.addEventListener('click', onTap);
 
 loop();
 </script>
